@@ -9,15 +9,63 @@ import XCTest
 @testable import CodeIslandCore
 
 final class HighRiskCommandTests: XCTestCase {
-    func testFlagsElevationAndRecursiveDeletes() {
+    func testFlagsElevation() {
         for command in [
             "sudo rm /etc/hosts",
-            "rm -rf ./build",
-            "rm -fr node_modules",
-            "rm -r -f dist",
             "doas systemctl restart nginx",
         ] {
             XCTAssertTrue(HighRiskCommand.isHighRisk(command: command), command)
+        }
+    }
+
+    /// A recursive force delete asks when its target is something whole.
+    func testFlagsRecursiveDeletesOfSomethingWhole() {
+        for command in [
+            "rm -rf /",
+            "rm -rf /*",
+            "rm -fr ~",
+            "rm -rf ~/",
+            "rm -rf ~/*",
+            "rm -rf $HOME",
+            "rm -rf \"${HOME}/\"",
+            "rm -rf ~/Gitlab",                          // a folder straight under home
+            "rm -r -f /Users/me",
+            "rm -rf /Users/me/Documents",
+            "rm --recursive --force /usr/local/lib",
+            "rm -rf /Library/Caches",
+            "rm -rf /opt/homebrew",
+            "rm -rf /foo",
+            "rm -rf .",
+            "rm -rf ..",
+            "rm -rf *",
+            "rm -rf ./*",
+            "cd app && rm -rf ../*",
+            "/bin/rm -rf ~",
+            "rm -rf build ~/Desktop",                   // one whole target is enough
+            "rm -rf /var/folders/xy",
+        ] {
+            XCTAssertTrue(HighRiskCommand.isHighRisk(command: command), command)
+        }
+    }
+
+    /// Deleting inside a project, a scratch folder, or a target known only at
+    /// run time is the agent's work.
+    func testRecursiveDeletesInsideAProjectRunWithoutAsking() {
+        for command in [
+            "rm -rf ./build",
+            "rm -fr node_modules",
+            "rm -r -f dist",
+            "rm -rf ~/Gitlab/KEPUIKit/Classes/Old",
+            "rm -rf /Users/me/Gitlab/repo/build",
+            "rm -rf /private/tmp/claude/scratch",
+            "rm -rf /var/folders/xy/abc123/T/build",
+            "rm -rf \"$p\"",
+            "find . -name '*.orig' | xargs rm -rf",
+            "rm -r ~",                                  // recursive, not forced
+            // The command the session-wide trust kept asking about.
+            #"n=0; while IFS='|' read repo rel pod; do p=~/Gitlab/$repo/$rel; [ -e "$p" ] && rm -rf "$p" && n=$((n+1)); done < $TMPDIR/dellist.txt; echo "删除 $n 项""#,
+        ] {
+            XCTAssertFalse(HighRiskCommand.isHighRisk(command: command), command)
         }
     }
 
