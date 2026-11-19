@@ -440,13 +440,17 @@ final class AppState {
     }
 
     /// Sessions the user trusted for the rest of their life by pressing "Always
-    /// Allow" while `sessionWideAlwaysAllow` is on. Deliberately in-memory: the
-    /// grant dies with the session and with the app, so it can never outlive the
-    /// work it was given for. HighRiskCommand still gets a card.
-    private(set) var sessionWideAllowIds: Set<String> = []
+    /// Allow" while `sessionWideAlwaysAllow` is on. Saved across launches, so a
+    /// relaunch of the island does not put them back to asking; the grant ends
+    /// with the session (removeSession) or lapses (SessionTrustStore.maxAge).
+    /// HighRiskCommand still gets a card.
+    @ObservationIgnored
+    private let sessionTrust = SessionTrustStore(defaults: SessionTrustStore.persistentDefaults)
+
+    var sessionWideAllowIds: Set<String> { sessionTrust.ids }
 
     func trustSessionForRestOfSession(_ sessionId: String) {
-        sessionWideAllowIds.insert(sessionId)
+        sessionTrust.trust(sessionId)
     }
 
     /// Whether this event can skip its card because its session is trusted.
@@ -961,7 +965,7 @@ final class AppState {
         drainQuestions(forSession: sessionId, reason: "removeSession")
         // The session-wide grant dies with the session; a later session that
         // happens to reuse the id must start from asking again.
-        sessionWideAllowIds.remove(sessionId)
+        sessionTrust.forget(sessionId)
 
         completionQueue.removeAll { $0 == sessionId }
         if surface.sessionId == sessionId {
