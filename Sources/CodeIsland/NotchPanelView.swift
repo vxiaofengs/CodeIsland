@@ -4153,15 +4153,17 @@ private struct SessionIdentityLine: View {
     var body: some View {
         // With the status chip beside it the row can run out of room at large
         // text sizes. The short id goes first then: a name read whole beats an
-        // id. A name too long either way keeps the id and truncates, as before.
+        // id. When even that does not fit, the last line has nothing that
+        // refuses to shrink — no id, no branch floor — so it truncates instead
+        // of widening the card past the panel and clipping its status rail.
         ViewThatFits(in: .horizontal) {
             line(showsShortId: true)
             line(showsShortId: false)
-            line(showsShortId: true)
+            line(showsShortId: false, keepsBranchFloor: false)
         }
     }
 
-    private func line(showsShortId: Bool) -> some View {
+    private func line(showsShortId: Bool, keepsBranchFloor: Bool = true) -> some View {
         let headline = session.headline(showProjectName: showProjectName)
         return HStack(spacing: 4) {
             if headline.kind == .project {
@@ -4193,7 +4195,7 @@ private struct SessionIdentityLine: View {
                         .font(.system(size: sessionFontSize, weight: .medium, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .frame(minWidth: BranchLabelMetrics.minimumWidth(for: label, fontSize: sessionFontSize))
+                        .frame(minWidth: keepsBranchFloor ? BranchLabelMetrics.minimumWidth(for: label, fontSize: sessionFontSize) : 0)
                 }
                 .help(label)
                 .foregroundStyle(sessionColor.opacity(0.85))
