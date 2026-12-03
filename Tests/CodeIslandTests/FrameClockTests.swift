@@ -64,6 +64,32 @@ final class FrameClockTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(rate, 5, "the mascots stopped moving")
     }
 
+    func testThePixelCritterMovesOnTheClockAndHoldsStillAtSpeedOff() {
+        // The optional critter style draws Claude and Codex in its own view:
+        // every pose, done and error included, on the island clock — and
+        // still once Animation Speed is Off.
+        for speed in [1.0, 0] {
+            let critters = HStack(spacing: 0) {
+                ForEach([AgentStatus.idle, .processing, .running, .waitingApproval, .waitingQuestion], id: \.self) { status in
+                    PixelCritterView(status: status, size: 20, style: .clawd)
+                }
+                PixelCritterView(status: .idle, outcome: .done, size: 20, style: .dex)
+                PixelCritterView(status: .idle, outcome: .error, size: 20, style: .dex)
+            }
+            .environment(\.mascotAnimationsActive, true)
+            .environment(\.mascotSpeed, speed)
+            let host = install(critters, size: CGSize(width: 140, height: 20))
+            let rate = layoutRate(of: host)
+            if speed > 0 {
+                XCTAssertLessThanOrEqual(rate, Self.clockRateCeiling, "the critter updates on every display frame")
+                XCTAssertGreaterThanOrEqual(rate, 5, "the critter stopped moving")
+            } else {
+                XCTAssertEqual(rate, 0, "the critter keeps redrawing at speed Off")
+            }
+            uninstall(host)
+        }
+    }
+
     func testAnimationSpeedOffHoldsTheMascotsStill() {
         // "Off" froze the picture but kept redrawing it on every frame.
         let mascots = HStack {
@@ -191,6 +217,44 @@ final class FrameClockTests: XCTestCase {
         XCTAssertEqual(MascotMotion.glowPulse(0.25), 0.5, accuracy: 1e-9)
         XCTAssertEqual(MascotMotion.glowPulse(0.5), 0, accuracy: 1e-9)
         XCTAssertEqual(MascotMotion.glowPulse(1), 1, accuracy: 1e-9)
+    }
+
+    func testHiddenClocksHoldStillWhileAnotherClockKeepsTicking() {
+        final class Seen { var hidden = 0; var visible = 0 }
+        struct Scene: View {
+            let visibility: PanelContentVisibility
+            let seen: Seen
+            var body: some View {
+                HStack {
+                    FrameClock(interval: 0.05) { _ in
+                        let _ = seen.hidden += 1
+                        Text("hidden")
+                    }
+                    .environment(\.panelContentVisibility, visibility)
+                    FrameClock(interval: 0.05) { _ in
+                        let _ = seen.visible += 1
+                        Text("visible")
+                    }
+                }
+            }
+        }
+        let visibility = PanelContentVisibility(isVisible: false), seen = Seen()
+        let host = install(Scene(visibility: visibility, seen: seen), size: CGSize(width: 180, height: 30))
+        settle(host)
+        seen.hidden = 0
+        seen.visible = 0
+        settle(host)
+        XCTAssertEqual(seen.hidden, 0, "a retained hidden clock still observes the shared ticker")
+        XCTAssertGreaterThan(seen.visible, 2)
+
+        visibility.isVisible = true
+        settle(host)
+        XCTAssertGreaterThan(seen.hidden, 2, "the clock did not resume when revealed")
+        visibility.isVisible = false
+        settle(host)
+        seen.hidden = 0
+        settle(host)
+        XCTAssertEqual(seen.hidden, 0)
     }
 
     // MARK: - Helpers
